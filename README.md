@@ -1,8 +1,8 @@
 # QuantForge
 
-A personal trading terminal that streams live stock prices, tests trading strategies on historical data, and paper trades them with risk limits.
+A personal trading terminal that streams live stock prices, tests trading strategies on historical data, and runs them automatically on a paper or live brokerage account with risk limits.
 
-Work in progress. The live market data stream is done. The web dashboard, strategies, backtester and order handling are next.
+Work in progress. The live market data stream is done. The web dashboard, strategies, backtester, and paper and live order handling are next.
 
 ## Structure
 
@@ -10,7 +10,7 @@ Work in progress. The live market data stream is done. The web dashboard, strate
 
 ## Getting started
 
-1. Copy `.env.example` to `.env` and add your Alpaca paper trading keys.
+1. Copy `.env.example` to `.env` and add your Alpaca API keys. Start with paper trading keys.
 2. Follow the steps in [backend/README.md](backend/README.md).
 
 Market data comes from Alpaca's free IEX feed, which covers one exchange, not the whole market.
