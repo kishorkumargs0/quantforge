@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -39,3 +40,14 @@ def test_nanosecond_timestamp_truncates_to_microseconds():
 def test_control_messages_are_not_events():
     assert parse_event({"T": "subscription", "quotes": ["AAPL"]}, NOW) is None
     assert parse_event({"T": "success", "msg": "authenticated"}, NOW) is None
+
+
+def test_whole_dollar_prices_from_json_are_still_decimal():
+    raw = '{"T": "t", "S": "AAPL", "p": 190, "s": 1, "t": "2026-12-15T14:59:58Z"}'
+    trade = parse_event(json.loads(raw, parse_float=Decimal), NOW)
+    assert isinstance(trade.price, Decimal) and trade.price == Decimal("190")
+
+
+def test_spread_is_unknown_when_one_side_of_the_quote_is_empty():
+    msg = {"T": "q", "S": "AAPL", "bp": Decimal("189.99"), "bs": 1, "ap": 0, "as": 0, "t": "2026-12-15T14:59:59Z"}
+    assert parse_event(msg, NOW).spread is None

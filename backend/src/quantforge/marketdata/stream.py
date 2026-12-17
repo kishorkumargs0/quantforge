@@ -34,7 +34,8 @@ class Backoff:
 
     def next(self) -> float:
         ceiling = min(self.cap, self.base * 2**self.attempt)
-        self.attempt += 1
+        if ceiling < self.cap:
+            self.attempt += 1
         return ceiling * self.rng()
 
     def reset(self) -> None:
@@ -105,6 +106,9 @@ class AlpacaStream:
                 log.warning("stream error: %s", e)
             except (OSError, TimeoutError, ConnectionClosed, InvalidHandshake) as e:
                 log.warning("stream dropped: %r", e)
+            except Exception:
+                self.status = StreamStatus.STOPPED
+                raise
 
             self.status = StreamStatus.RECONNECTING
             delay = self.backoff.next()

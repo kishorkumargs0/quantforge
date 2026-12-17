@@ -121,6 +121,31 @@ def test_backoff_doubles_up_to_the_cap_and_resets():
     assert backoff.next() == 1
 
 
+def test_backoff_stays_at_the_cap_after_many_failures():
+    backoff = Backoff(rng=lambda: 1.0)
+    for _ in range(5000):
+        backoff.next()
+    assert backoff.next() == 60
+
+
+async def test_unexpected_error_marks_the_stream_stopped(monkeypatch):
+    import quantforge.marketdata.stream as stream_module
+
+    def broken(msg, received_at):
+        raise RuntimeError("parser bug")
+
+    monkeypatch.setattr(stream_module, "parse_event", broken)
+    server = FakeAlpaca(["handshake", QUOTE])
+    async with serve(server.handler, "127.0.0.1", 0) as srv:
+        port = srv.sockets[0].getsockname()[1]
+        stream = AlpacaStream(f"ws://127.0.0.1:{port}", "key", "secret", ["AAPL"], backoff=Backoff(rng=lambda: 0.0))
+        with pytest.raises(RuntimeError):
+            async for _ in stream.events():
+                pass
+    assert stream.status is StreamStatus.STOPPED
+    assert server.connections == 1
+
+
 def test_requires_symbols():
     with pytest.raises(ValueError):
         AlpacaStream("ws://unused", "k", "s", [])

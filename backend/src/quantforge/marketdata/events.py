@@ -23,7 +23,9 @@ class Quote:
     received_at: datetime
 
     @property
-    def spread(self) -> Decimal:
+    def spread(self) -> Decimal | None:
+        if self.bid <= 0 or self.ask <= 0:
+            return None
         return self.ask - self.bid
 
 
@@ -53,7 +55,7 @@ def parse_event(msg: dict, received_at: datetime) -> MarketEvent | None:
     if kind == "t":
         return Trade(
             symbol=msg["S"],
-            price=msg["p"],
+            price=Decimal(msg["p"]),
             size=int(msg["s"]),
             timestamp=parse_timestamp(msg["t"]),
             received_at=received_at,
@@ -61,9 +63,9 @@ def parse_event(msg: dict, received_at: datetime) -> MarketEvent | None:
     if kind == "q":
         return Quote(
             symbol=msg["S"],
-            bid=msg["bp"],
+            bid=Decimal(msg["bp"]),
             bid_size=int(msg["bs"]),
-            ask=msg["ap"],
+            ask=Decimal(msg["ap"]),
             ask_size=int(msg["as"]),
             timestamp=parse_timestamp(msg["t"]),
             received_at=received_at,
@@ -71,10 +73,10 @@ def parse_event(msg: dict, received_at: datetime) -> MarketEvent | None:
     if kind == "b":
         return Bar(
             symbol=msg["S"],
-            open=msg["o"],
-            high=msg["h"],
-            low=msg["l"],
-            close=msg["c"],
+            open=Decimal(msg["o"]),
+            high=Decimal(msg["h"]),
+            low=Decimal(msg["l"]),
+            close=Decimal(msg["c"]),
             volume=int(msg["v"]),
             timestamp=parse_timestamp(msg["t"]),
             received_at=received_at,
