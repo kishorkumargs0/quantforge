@@ -1,0 +1,258 @@
+:root {
+  --ink: #0f1d27;
+  --panel: #152733;
+  --line: #22394a;
+  --text: #e3ebf0;
+  --muted: #8ba2b1;
+  --up: #3dbb88;
+  --down: #e8615f;
+  --warn: #d6a94a;
+  color-scheme: dark;
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+}
+
+.app {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.status-bar h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.status-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 0.9rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.connection.good {
+  color: var(--up);
+}
+
+.connection.warn {
+  color: var(--warn);
+}
+
+.connection.bad {
+  color: var(--down);
+}
+
+main {
+  margin-top: 20px;
+}
+
+.notice {
+  max-width: 60ch;
+  color: var(--muted);
+}
+
+.notice code {
+  color: var(--text);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.watchlist {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.watchlist th,
+.watchlist td {
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.watchlist thead th {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.watchlist tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.watchlist tbody th {
+  font-weight: 600;
+}
+
+.watchlist .num {
+  text-align: right;
+}
+
+.last {
+  font-weight: 500;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.flat {
+  color: var(--muted);
+}
+
+.stale td,
+.stale th,
+.offline td,
+.offline th {
+  color: var(--muted);
+}
+
+.stale-tag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 0.75rem;
+  color: var(--warn);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.range-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.range-low,
+.range-high {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.range {
+  position: relative;
+  display: inline-block;
+  width: 80px;
+  height: 12px;
+}
+
+.range-track {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--line);
+}
+
+.range-mark {
+  position: absolute;
+  top: 1px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+.tick-up {
+  animation: tick-up 0.8s ease-out;
+}
+
+.tick-down {
+  animation: tick-down 0.8s ease-out;
+}
+
+@keyframes tick-up {
+  from {
+    background: rgba(61, 187, 136, 0.28);
+  }
+}
+
+@keyframes tick-down {
+  from {
+    background: rgba(232, 97, 95, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick-up,
+  .tick-down {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app {
+    padding: 16px;
+  }
+
+  .watchlist .optional {
+    display: none;
+  }
+
+  .watchlist th,
+  .watchlist td {
+    padding: 10px 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .watchlist .narrow-hide {
+    display: none;
+  }
+
+  .stale-tag {
+    margin-left: 6px;
+  }
+}
