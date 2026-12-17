@@ -1,6 +1,6 @@
 # QuantForge backend
 
-Streams live stock prices from Alpaca.
+Streams live stock prices from Alpaca and serves them to the web app.
 
 ## Setup
 
@@ -20,3 +20,12 @@ uv run python -m quantforge.marketdata
 ```
 
 The test feed works any time. The default feed only has data while the market is open.
+
+## API server
+
+```
+uv run quantforge-api
+uv run quantforge-api --feed test FAKEPACA
+```
+
+Runs on http://127.0.0.1:8000. `GET /api/status` and `GET /api/watchlist` return JSON, and `/ws/market` pushes live updates.
