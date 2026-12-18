@@ -52,3 +52,18 @@ async def test_run_applies_every_event_from_the_source():
     hub = make_hub([quote("AAPL", "100"), quote("SPY", "600")])
     await hub.run()
     assert set(hub.state.symbols) == {"AAPL", "SPY"}
+
+
+def test_a_failing_listener_does_not_stop_other_listeners_or_subscribers():
+    hub = make_hub()
+    seen = []
+
+    def broken(event):
+        raise RuntimeError("boom")
+
+    hub.add_listener(broken)
+    hub.add_listener(seen.append)
+    with hub.subscribe() as sub:
+        assert hub.publish(quote("AAPL", "100"))
+        assert len(sub.drain()) == 1
+    assert len(seen) == 1

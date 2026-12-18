@@ -10,6 +10,7 @@ class Trade:
     size: int
     timestamp: datetime
     received_at: datetime
+    id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +60,7 @@ def parse_event(msg: dict, received_at: datetime) -> MarketEvent | None:
             size=int(msg["s"]),
             timestamp=parse_timestamp(msg["t"]),
             received_at=received_at,
+            id=msg.get("i"),
         )
     if kind == "q":
         return Quote(

@@ -1,4 +1,5 @@
 from .alpaca_rest import AlpacaRest, DaySummary, MarketClock
+from .candles import CandleBuilder
 from .events import Bar, MarketEvent, Quote, Trade
 from .hub import MarketHub, Subscription
 from .replay import ReplaySource
@@ -11,6 +12,7 @@ __all__ = [
     "AlpacaStream",
     "Backoff",
     "Bar",
+    "CandleBuilder",
     "DaySummary",
     "MarketClock",
     "MarketDataSource",

@@ -21,7 +21,7 @@ def test_trade():
     msg = {"T": "t", "S": "SPY", "i": 52983525029461, "x": "V", "p": Decimal("601.5"), "s": 100,
            "c": ["@"], "t": "2026-12-15T14:59:58Z", "z": "B"}
     trade = parse_event(msg, NOW)
-    assert trade == Trade("SPY", Decimal("601.5"), 100, datetime(2026, 12, 15, 14, 59, 58, tzinfo=timezone.utc), NOW)
+    assert trade == Trade("SPY", Decimal("601.5"), 100, datetime(2026, 12, 15, 14, 59, 58, tzinfo=timezone.utc), NOW, id=52983525029461)
 
 
 def test_minute_bar():

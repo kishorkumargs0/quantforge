@@ -6,9 +6,10 @@ from decimal import Decimal
 
 import httpx
 
-from .events import MarketEvent, parse_event
+from .events import Bar, MarketEvent, parse_event
 
 DATA_URL = "https://data.alpaca.markets"
+MAX_BARS = 20_000
 _FRACTION = re.compile(r"\.(\d{6})\d+")
 
 
@@ -91,6 +92,27 @@ class AlpacaRest:
             days[symbol] = _day_summary(symbol, snap)
             events.extend(_snapshot_events(symbol, snap, received_at))
         return days, events
+
+    async def bars(self, symbol: str, timeframe: str, start: datetime, end: datetime | None = None) -> list[Bar]:
+        params = {
+            "timeframe": timeframe,
+            "start": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "feed": self.feed,
+            "adjustment": "split",
+            "limit": 10_000,
+        }
+        if end is not None:
+            params["end"] = end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        bars: list[Bar] = []
+        while True:
+            body = await self._get(f"{self.data_url}/v2/stocks/{symbol}/bars", params)
+            for raw in body.get("bars") or []:
+                bar = parse_event({**raw, "T": "b", "S": symbol}, datetime.now(timezone.utc))
+                bars.append(replace(bar, received_at=bar.timestamp))
+            token = body.get("next_page_token")
+            if not token or len(bars) >= MAX_BARS:
+                return bars
+            params["page_token"] = token
 
     async def clock(self) -> MarketClock:
         body = await self._get(f"{self.trading_url}/v2/clock")

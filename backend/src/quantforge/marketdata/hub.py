@@ -1,10 +1,13 @@
 import asyncio
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from .events import MarketEvent
 from .source import MarketDataSource
 from .state import MarketState
+
+log = logging.getLogger(__name__)
 
 
 class Subscription:
@@ -34,6 +37,7 @@ class MarketHub:
         self.state = state
         self.queue_size = queue_size
         self._subscriptions: set[Subscription] = set()
+        self._listeners: list[Callable[[MarketEvent], object]] = []
 
     @property
     def subscriber_count(self) -> int:
@@ -48,9 +52,17 @@ class MarketHub:
         finally:
             self._subscriptions.discard(sub)
 
+    def add_listener(self, listener: Callable[[MarketEvent], object]) -> None:
+        self._listeners.append(listener)
+
     def publish(self, event: MarketEvent) -> bool:
         if not self.state.apply(event):
             return False
+        for listener in self._listeners:
+            try:
+                listener(event)
+            except Exception:
+                log.exception("market data listener failed on %s", event)
         for sub in self._subscriptions:
             sub.offer(event)
         return True
