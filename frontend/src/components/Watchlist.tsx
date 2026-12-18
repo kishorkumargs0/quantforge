@@ -3,11 +3,27 @@ import { formatChange, formatClock, formatPercent, formatPrice, formatVolume, tr
 import type { Tick } from "../marketReducer";
 import { RangeBar } from "./RangeBar";
 
-function Row({ view, tick }: { view: SymbolView; tick?: Tick }) {
+interface RowProps {
+  view: SymbolView;
+  tick?: Tick;
+  selected: boolean;
+  onSelect?: (symbol: string) => void;
+}
+
+function Row({ view, tick, selected, onSelect }: RowProps) {
   const move = trend(view.change);
+  const className = [view.stale && "stale", selected && "selected"].filter(Boolean).join(" ") || undefined;
   return (
-    <tr className={view.stale ? "stale" : undefined}>
-      <th scope="row">{view.symbol}</th>
+    <tr className={className}>
+      <th scope="row">
+        {onSelect ? (
+          <button type="button" className="symbol-button" aria-pressed={selected} onClick={() => onSelect(view.symbol)}>
+            {view.symbol}
+          </button>
+        ) : (
+          view.symbol
+        )}
+      </th>
       <td key={tick?.seq} className={`num last${tick ? ` tick-${tick.direction}` : ""}`}>
         {formatPrice(view.last)}
       </td>
@@ -37,9 +53,11 @@ interface WatchlistProps {
   symbols: Record<string, SymbolView>;
   ticks: Record<string, Tick>;
   offline?: boolean;
+  selected?: string | null;
+  onSelect?: (symbol: string) => void;
 }
 
-export function Watchlist({ order, symbols, ticks, offline = false }: WatchlistProps) {
+export function Watchlist({ order, symbols, ticks, offline = false, selected = null, onSelect }: WatchlistProps) {
   return (
     <div className={offline ? "table-wrap offline" : "table-wrap"} aria-busy={offline}>
       <table className="watchlist">
@@ -59,7 +77,7 @@ export function Watchlist({ order, symbols, ticks, offline = false }: WatchlistP
         </thead>
         <tbody>
           {order.map((symbol) => (
-            <Row key={symbol} view={symbols[symbol]} tick={ticks[symbol]} />
+            <Row key={symbol} view={symbols[symbol]} tick={ticks[symbol]} selected={symbol === selected} onSelect={onSelect} />
           ))}
         </tbody>
       </table>

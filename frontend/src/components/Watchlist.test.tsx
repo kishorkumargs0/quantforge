@@ -1,5 +1,5 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SymbolView } from "../api";
 import { Watchlist } from "./Watchlist";
@@ -55,6 +55,18 @@ describe("Watchlist", () => {
     const second = container.querySelector(".last");
     expect(second?.className).toContain("tick-up");
     expect(second).not.toBe(first);
+  });
+
+  it("selects a symbol when its name is clicked", () => {
+    const onSelect = vi.fn();
+    render(<Watchlist order={["AAPL", "SPY"]} symbols={{ AAPL: aapl, SPY: { ...aapl, symbol: "SPY" } }} ticks={{}} selected="AAPL" onSelect={onSelect} />);
+
+    expect(screen.getByRole("button", { name: "AAPL" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "SPY" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("row", { name: /AAPL/ }).className).toContain("selected");
+
+    fireEvent.click(screen.getByRole("button", { name: "SPY" }));
+    expect(onSelect).toHaveBeenCalledWith("SPY");
   });
 
   it("dims the whole table while the server is unreachable", () => {

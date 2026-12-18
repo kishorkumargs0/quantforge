@@ -1,18 +1,31 @@
+import { useState } from "react";
+
 import { serverBase } from "./api";
+import { PriceChart } from "./components/PriceChart";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
 import { useMarketStream } from "./useMarketStream";
 
 export function App() {
   const market = useMarketStream();
+  const [chosen, setChosen] = useState<string | null>(null);
   const loaded = market.order.length > 0;
+  const selected = chosen && market.order.includes(chosen) ? chosen : (market.order[0] ?? null);
 
   return (
     <div className="app">
       <StatusBar connection={market.connection} status={market.status} />
       <main>
+        {loaded && selected && <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} />}
         {loaded && (
-          <Watchlist order={market.order} symbols={market.symbols} ticks={market.ticks} offline={market.connection !== "open"} />
+          <Watchlist
+            order={market.order}
+            symbols={market.symbols}
+            ticks={market.ticks}
+            offline={market.connection !== "open"}
+            selected={selected}
+            onSelect={setChosen}
+          />
         )}
         {!loaded && market.connection === "closed" && (
           <p className="notice">

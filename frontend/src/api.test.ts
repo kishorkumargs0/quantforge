@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { marketSocketUrl } from "./api";
+import { fetchBars, marketSocketUrl } from "./api";
 
 describe("marketSocketUrl", () => {
   it("uses ws for http and wss for https", () => {
@@ -10,5 +10,29 @@ describe("marketSocketUrl", () => {
 
   it("keeps a path prefix", () => {
     expect(marketSocketUrl("https://example.com/quantforge")).toBe("wss://example.com/quantforge/ws/market");
+  });
+});
+
+describe("fetchBars", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requests the range for the symbol", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ symbol: "BRK.B", range: "5D", timeframe: "5Min", bars: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await fetchBars("BRK.B", "5D", undefined, "http://localhost:5173");
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://localhost:5173/api/bars/BRK.B?range=5D");
+    expect(res.timeframe).toBe("5Min");
+  });
+
+  it("surfaces the server's explanation when the request fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "Alpaca returned 403 for AAPL price history." }), { status: 502 })));
+    await expect(fetchBars("AAPL", "1D", undefined, "http://x")).rejects.toThrow("Alpaca returned 403");
+  });
+
+  it("falls back to the status code when the error has no body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("oops", { status: 500 })));
+    await expect(fetchBars("AAPL", "1D", undefined, "http://x")).rejects.toThrow("The server answered 500 for AAPL price history.");
   });
 });

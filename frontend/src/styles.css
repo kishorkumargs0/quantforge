@@ -97,6 +97,135 @@ main {
   color: var(--text);
 }
 
+.chart-panel {
+  margin-bottom: 20px;
+  padding: 14px 16px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 20px;
+  margin-bottom: 10px;
+}
+
+.chart-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-legend div {
+  display: flex;
+  gap: 5px;
+}
+
+.chart-legend dt {
+  color: var(--muted);
+}
+
+.chart-legend dd {
+  margin: 0;
+}
+
+.ma-fast dt {
+  color: #6fa8dc;
+}
+
+.ma-slow dt {
+  color: #c9cfd4;
+}
+
+.ranges {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ranges button {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ranges button:hover {
+  color: var(--text);
+}
+
+.ranges button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--ink);
+}
+
+.chart-body {
+  position: relative;
+}
+
+.chart {
+  height: 380px;
+}
+
+.chart-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 24px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.chart-message.error {
+  color: var(--warn);
+}
+
+.symbol-button {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  cursor: pointer;
+}
+
+.symbol-button:hover,
+.symbol-button[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+}
+
+.watchlist tr.selected {
+  background: rgba(111, 168, 220, 0.08);
+}
+
+button:focus-visible {
+  outline: 2px solid #6fa8dc;
+  outline-offset: 2px;
+}
+
 .table-wrap {
   overflow-x: auto;
   background: var(--panel);
@@ -235,6 +364,14 @@ main {
 @media (max-width: 720px) {
   .app {
     padding: 16px;
+  }
+
+  .chart {
+    height: 280px;
+  }
+
+  .ranges {
+    margin-left: 0;
   }
 
   .watchlist .optional {

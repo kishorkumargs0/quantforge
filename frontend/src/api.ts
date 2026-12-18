@@ -8,6 +8,15 @@ export interface MarketStatus {
   next_close: string | null;
 }
 
+export interface Candle {
+  t: string;
+  o: string;
+  h: string;
+  l: string;
+  c: string;
+  v: number;
+}
+
 export interface SymbolView {
   symbol: string;
   last: string | null;
@@ -27,6 +36,17 @@ export interface SymbolView {
   updated_at: string | null;
   received_at: string | null;
   stale: boolean;
+  candle?: Candle | null;
+}
+
+export const CHART_RANGES = ["1D", "5D", "1M", "6M", "1Y"] as const;
+export type ChartRange = (typeof CHART_RANGES)[number];
+
+export interface BarsResponse {
+  symbol: string;
+  range: ChartRange;
+  timeframe: string;
+  bars: Candle[];
 }
 
 export type ServerMessage =
@@ -38,8 +58,24 @@ export function serverBase(): string {
   return import.meta.env.VITE_API_URL ?? window.location.origin;
 }
 
+function withSlash(base: string): string {
+  return base.endsWith("/") ? base : `${base}/`;
+}
+
 export function marketSocketUrl(base: string = serverBase()): string {
-  const url = new URL("ws/market", base.endsWith("/") ? base : `${base}/`);
+  const url = new URL("ws/market", withSlash(base));
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
+}
+
+export async function fetchBars(symbol: string, range: ChartRange, signal?: AbortSignal, base: string = serverBase()): Promise<BarsResponse> {
+  const url = new URL(`api/bars/${encodeURIComponent(symbol)}`, withSlash(base));
+  url.searchParams.set("range", range);
+  const res = await fetch(url, { signal });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const detail = typeof body?.detail === "string" ? body.detail : `The server answered ${res.status} for ${symbol} price history.`;
+    throw new Error(detail);
+  }
+  return res.json();
 }
