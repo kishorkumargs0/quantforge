@@ -9,9 +9,10 @@ import uvicorn
 from fastapi import FastAPI
 
 from quantforge.config import Settings
-from quantforge.marketdata import AlpacaRest, AlpacaStream, MarketHub, MarketState
+from quantforge.marketdata import AlpacaRest, AlpacaStream, CandleBuilder, MarketHub, MarketState
 
 from .app import create_app
+from .history import BarHistory
 from .service import MarketService
 
 log = logging.getLogger(__name__)
@@ -48,12 +49,15 @@ def build_app(settings: Settings, symbols: list[str], feed: str) -> FastAPI:
     secret = settings.apca_api_secret_key.get_secret_value()
     stream = AlpacaStream(settings.stream_url(feed), key, secret, symbols)
     hub = MarketHub(stream, MarketState(stale_after=timedelta(seconds=settings.stale_after_seconds)))
-    service = MarketService(hub, feed=feed, symbols=stream.symbols)
+    candles = CandleBuilder()
+    hub.add_listener(candles.apply)
+    service = MarketService(hub, feed=feed, symbols=stream.symbols, candles=candles)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient(timeout=10) as client:
             rest = AlpacaRest(client, key, secret, trading_url=settings.apca_api_base_url, feed=feed)
+            service.history = BarHistory(rest)
             tasks = [
                 asyncio.create_task(_supervise(hub.run(), "market stream")),
                 asyncio.create_task(_supervise(refresh_market_data(service, rest, settings.snapshot_refresh_seconds), "market data refresh")),

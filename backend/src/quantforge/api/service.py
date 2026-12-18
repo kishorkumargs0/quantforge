@@ -2,7 +2,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from quantforge.marketdata import DaySummary, MarketClock, MarketHub
+from quantforge.marketdata import CandleBuilder, DaySummary, MarketClock, MarketHub
+
+from .history import BarHistory, bar_json
 
 CENT = Decimal("0.01")
 
@@ -26,6 +28,8 @@ class MarketService:
     symbols: list[str]
     days: dict[str, DaySummary] = field(default_factory=dict)
     clock: MarketClock | None = None
+    candles: CandleBuilder | None = None
+    history: BarHistory | None = None
 
     def symbol_view(self, symbol: str, now: datetime) -> dict:
         state = self.hub.state.symbols.get(symbol)
@@ -39,6 +43,7 @@ class MarketService:
         change = last - prev_close if last is not None and prev_close else None
         change_pct = (change / prev_close * 100).quantize(CENT) if change is not None else None
         updated_at = max((e.timestamp for e in (quote, trade, bar) if e is not None), default=None)
+        candle = self.candles.candle(symbol) if self.candles else None
 
         return {
             "symbol": symbol,
@@ -59,6 +64,7 @@ class MarketService:
             "updated_at": _time(updated_at),
             "received_at": _time(state.last_received_at) if state else None,
             "stale": self.hub.state.is_stale(symbol, now),
+            "candle": bar_json(candle) if candle else None,
         }
 
     def views(self, now: datetime) -> list[dict]:

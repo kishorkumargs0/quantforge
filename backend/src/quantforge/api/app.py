@@ -2,9 +2,11 @@ import asyncio
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+import httpx
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from .history import ChartRequestError
 from .service import MarketService
 
 
@@ -27,6 +29,24 @@ def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push
     @app.get("/api/watchlist")
     def watchlist() -> dict:
         return {"status": service.status(), "symbols": service.views(datetime.now(timezone.utc))}
+
+    @app.get("/api/bars/{symbol}")
+    async def bars(symbol: str, range: str = "1D") -> dict:
+        if service.history is None:
+            raise HTTPException(503, "Price history is not available yet. Try again in a few seconds.")
+        if service.feed == "test":
+            raise HTTPException(404, "The test feed has no price history.")
+        symbol = symbol.upper()
+        try:
+            return await service.history.get(symbol, range)
+        except ChartRequestError as e:
+            raise HTTPException(422, str(e)) from e
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(502, f"Alpaca returned {e.response.status_code} for {symbol} price history.") from e
+        except httpx.HTTPError as e:
+            raise HTTPException(502, "Could not reach Alpaca for price history.") from e
+        except (ValueError, KeyError, TypeError, ArithmeticError) as e:
+            raise HTTPException(502, f"Alpaca sent {symbol} price history that could not be read.") from e
 
     @app.websocket("/ws/market")
     async def market(ws: WebSocket) -> None:

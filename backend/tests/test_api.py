@@ -1,5 +1,8 @@
 import asyncio
 import time
+
+import httpx
+import pytest
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -7,7 +10,8 @@ from decimal import Decimal
 from fastapi.testclient import TestClient
 
 from quantforge.api import MarketService, create_app
-from quantforge.marketdata import DaySummary, MarketClock, MarketHub, MarketState, Quote, StreamStatus, Trade
+from quantforge.api.history import BarHistory
+from quantforge.marketdata import AlpacaRest, CandleBuilder, DaySummary, MarketClock, MarketHub, MarketState, Quote, StreamStatus, Trade
 
 
 def trade(symbol: str, price: str, at: datetime) -> Trade:
@@ -125,6 +129,63 @@ def test_websocket_sends_snapshot_then_live_updates_and_cleans_up():
         while service.hub.subscriber_count and time.monotonic() < deadline:
             time.sleep(0.01)
         assert service.hub.subscriber_count == 0
+
+
+def test_view_includes_the_live_candle():
+    service = make_service()
+    service.candles = CandleBuilder()
+    service.hub.add_listener(service.candles.apply)
+    now = datetime(2026, 12, 17, 15, 0, 30, tzinfo=timezone.utc)
+    service.hub.publish(trade("AAPL", "189.12", now))
+
+    candle = service.symbol_view("AAPL", now)["candle"]
+
+    assert candle == {"t": "2026-12-17T15:00:00+00:00", "o": "189.12", "h": "189.12", "l": "189.12", "c": "189.12", "v": 50}
+    assert service.symbol_view("SPY", now)["candle"] is None
+
+
+def history_returning(response: httpx.Response) -> BarHistory:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: response))
+    return BarHistory(AlpacaRest(client, "k", "s", trading_url="https://paper-api.alpaca.markets", feed="iex"))
+
+
+def test_bars_endpoint_returns_history():
+    service = make_service()
+    service.history = history_returning(httpx.Response(200, text='{"bars": [{"t": "2026-12-17T05:00:00Z", "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 9}], "next_page_token": null}'))
+
+    body = TestClient(create_app(service)).get("/api/bars/aapl?range=6M").json()
+
+    assert (body["symbol"], body["range"], body["timeframe"]) == ("AAPL", "6M", "1Day")
+    assert body["bars"][0]["c"] == "1.5"
+
+
+def test_bars_endpoint_explains_failures():
+    service = make_service()
+    client = TestClient(create_app(service))
+    assert client.get("/api/bars/AAPL").status_code == 503
+
+    service.history = history_returning(httpx.Response(403, text='{"message": "forbidden"}'))
+    res = client.get("/api/bars/AAPL")
+    assert res.status_code == 502 and "403" in res.json()["detail"]
+
+    assert client.get("/api/bars/AAPL?range=2W").status_code == 422
+
+
+@pytest.mark.parametrize("body", ["<html>proxy error</html>", '{"bars": [{"t": "2026-12-17T05:00:00Z", "o": 1}]}', '{"bars": [{"t": "2026-12-17T05:00:00Z", "o": "x", "h": 1, "l": 1, "c": 1, "v": 1}]}'])
+def test_unreadable_history_from_alpaca_is_a_bad_gateway(body):
+    service = make_service()
+    service.history = history_returning(httpx.Response(200, text=body))
+    res = TestClient(create_app(service)).get("/api/bars/AAPL")
+    assert res.status_code == 502
+    assert "could not be read" in res.json()["detail"]
+
+
+def test_test_feed_has_no_price_history():
+    service = make_service()
+    service.feed = "test"
+    service.history = history_returning(httpx.Response(200, text='{"bars": []}'))
+    res = TestClient(create_app(service)).get("/api/bars/FAKEPACA")
+    assert res.status_code == 404
 
 
 def test_cors_allows_the_dev_frontend():
