@@ -1,6 +1,6 @@
 # QuantForge frontend
 
-Live watchlist for the QuantForge backend.
+Live watchlist and price charts for the QuantForge backend.
 
 ## Setup
 
@@ -19,7 +19,7 @@ Start the backend first (see `backend/README.md`), then:
 npm run dev
 ```
 
-Open http://localhost:5173. The dev server forwards `/api` and `/ws` to the backend on port 8000.
+Open http://localhost:5173. The dev server forwards `/api` and `/ws` to the backend on port 8000. Click a symbol in the watchlist to chart it.
 
 To point the page at a backend on another machine, set `VITE_API_URL`, for example `VITE_API_URL=http://100.64.0.2:8000 npm run dev`.
 

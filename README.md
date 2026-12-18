@@ -2,7 +2,7 @@
 
 A personal trading terminal that streams live stock prices, tests trading strategies on historical data, and runs them automatically on a paper or live brokerage account with risk limits.
 
-Work in progress. The live market data stream and the watchlist page are done. Charts, strategies, the backtester, and paper and live order handling are next.
+Work in progress. The live market data stream, the watchlist and price charts are done. Strategies, the backtester, and paper and live order handling are next.
 
 ## Structure
 
