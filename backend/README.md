@@ -33,3 +33,5 @@ Runs on http://127.0.0.1:8000. `GET /api/status` and `GET /api/watchlist` return
 `GET /api/bars/AAPL?range=1D` returns price history for a chart. The range can be `1D`, `5D`, `1M`, `6M` or `1Y`.
 
 `GET /api/strategies` lists the strategies and their settings. `GET /api/signals/AAPL?range=6M&strategy=sma_cross` runs a strategy over that history and returns the buys and sells it would have made. Settings can be changed in the query, for example `&fast=10&slow=30`.
+
+`GET /api/backtest/AAPL?range=1Y&strategy=sma_cross` replays a strategy over that history with $10,000. It buys whole shares at the next bar's open and pays 5 basis points of slippage on each fill. Change these with `&cash=` and `&slippage_bps=`.
