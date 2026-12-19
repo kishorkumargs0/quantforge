@@ -176,6 +176,38 @@ main {
   background: var(--ink);
 }
 
+.strategy-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.strategy-picker select {
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.strategy-picker + .ranges {
+  margin-left: 0;
+}
+
+.chart-note {
+  margin: -4px 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.chart-note.error {
+  color: var(--warn);
+}
+
 .chart-body {
   position: relative;
 }
@@ -370,7 +402,8 @@ button:focus-visible {
     height: 280px;
   }
 
-  .ranges {
+  .ranges,
+  .strategy-picker {
     margin-left: 0;
   }
 

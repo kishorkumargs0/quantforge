@@ -5,10 +5,12 @@ import { PriceChart } from "./components/PriceChart";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
 import { useMarketStream } from "./useMarketStream";
+import { useStrategies } from "./useStrategy";
 
 export function App() {
   const market = useMarketStream();
   const [chosen, setChosen] = useState<string | null>(null);
+  const strategies = useStrategies(market.connection === "open");
   const loaded = market.order.length > 0;
   const selected = chosen && market.order.includes(chosen) ? chosen : (market.order[0] ?? null);
 
@@ -16,7 +18,7 @@ export function App() {
     <div className="app">
       <StatusBar connection={market.connection} status={market.status} />
       <main>
-        {loaded && selected && <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} />}
+        {loaded && selected && <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} strategies={strategies} />}
         {loaded && (
           <Watchlist
             order={market.order}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchBars, marketSocketUrl } from "./api";
+import { fetchBars, fetchSignals, fetchStrategies, marketSocketUrl } from "./api";
 
 describe("marketSocketUrl", () => {
   it("uses ws for http and wss for https", () => {
@@ -34,5 +34,26 @@ describe("fetchBars", () => {
   it("falls back to the status code when the error has no body", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("oops", { status: 500 })));
     await expect(fetchBars("AAPL", "1D", undefined, "http://x")).rejects.toThrow("The server answered 500 for AAPL price history.");
+  });
+});
+
+describe("strategy requests", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for signals with the symbol, range and strategy", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ signals: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchSignals("BRK.B", "6M", "zscore", undefined, "http://localhost:5173");
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://localhost:5173/api/signals/BRK.B?range=6M&strategy=zscore");
+  });
+
+  it("explains a failed signals request", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 500 })));
+    await expect(fetchSignals("AAPL", "1D", "sma_cross", undefined, "http://x")).rejects.toThrow("The server answered 500 for AAPL signals.");
+  });
+
+  it("returns an empty list when the strategy list is malformed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ oops: true }))));
+    expect(await fetchStrategies(undefined, "http://x")).toEqual([]);
   });
 });

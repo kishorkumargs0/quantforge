@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Candle } from "../api";
+import type { Candle, StrategyInfo } from "../api";
 
-const calls = vi.hoisted(() => ({ setData: [] as unknown[][], update: [] as unknown[], removed: 0 }));
+const calls = vi.hoisted(() => ({ setData: [] as unknown[][], update: [] as unknown[], removed: 0, markers: [] as unknown[][], onMove: null as null | ((param: { time?: number }) => void) }));
 
 type Timed = { time: number };
 
@@ -30,9 +30,14 @@ vi.mock("lightweight-charts", () => {
     ColorType: { Solid: "solid" },
     CrosshairMode: { Normal: 0 },
     TickMarkType: { Year: 0, Month: 1, DayOfMonth: 2, Time: 3, TimeWithSeconds: 4 },
+    createSeriesMarkers: () => ({
+      setMarkers: (markers: unknown[]) => calls.markers.push(markers),
+    }),
     createChart: () => ({
       addSeries: series,
-      subscribeCrosshairMove: () => {},
+      subscribeCrosshairMove: (fn: (param: { time?: number }) => void) => {
+        calls.onMove = fn;
+      },
       unsubscribeCrosshairMove: () => {},
       applyOptions: () => {},
       timeScale: () => ({ fitContent: () => {} }),
@@ -64,6 +69,7 @@ describe("PriceChart", () => {
     calls.setData = [];
     calls.update = [];
     calls.removed = 0;
+    calls.markers = [];
   });
 
   afterEach(() => {
@@ -166,6 +172,119 @@ describe("PriceChart", () => {
     vi.stubGlobal("fetch", respond({ ...history, bars: [] }));
     render(<PriceChart symbol="AAPL" />);
     await screen.findByText("No 1D price history for AAPL on the IEX feed.");
+  });
+
+  describe("strategy signals", () => {
+    const strategies: StrategyInfo[] = [
+      { name: "sma_cross", title: "MA crossover", description: "Crossover.", params: { fast: "20", slow: "50" } },
+      { name: "zscore", title: "Mean reversion", description: "Z-score.", params: { lookback: "20", entry: "-2", exit: "0" } },
+    ];
+    const signals = {
+      symbol: "AAPL",
+      range: "1D",
+      timeframe: "1Min",
+      strategy: "sma_cross",
+      params: { fast: "20", slow: "50" },
+      warmup: 50,
+      signals: [{ t: "2026-12-17T15:00:00+00:00", side: "buy", price: "189.5", reason: "MA 20 crossed above MA 50" }],
+    };
+    const route = (overrides: { signals?: unknown; status?: number } = {}) =>
+      vi.fn().mockImplementation(async (url: string) =>
+        String(url).includes("/api/signals/")
+          ? new Response(JSON.stringify(overrides.signals ?? signals), { status: overrides.status ?? 200 })
+          : new Response(JSON.stringify(history)),
+      );
+
+    it("draws an arrow for each trade the chosen strategy would make", async () => {
+      const fetchMock = route();
+      vi.stubGlobal("fetch", fetchMock);
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+
+      await screen.findByText("MA crossover: 1 buy and 0 sells in this range. Hover an arrow for the reason.");
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("/api/signals/AAPL?range=1D&strategy=sma_cross");
+      expect(calls.markers.at(-1)).toEqual([{ time: Date.parse("2026-12-17T15:00:00Z") / 1000, position: "belowBar", shape: "arrowUp", color: "#3dbb88" }]);
+    });
+
+    it("shows the reason when the crosshair is on a trade", async () => {
+      vi.stubGlobal("fetch", route());
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+      await screen.findByText(/1 buy and 0 sells/);
+
+      act(() => calls.onMove?.({ time: Date.parse("2026-12-17T15:00:00Z") / 1000 }));
+      expect(screen.getByText("Buy at 189.50: MA 20 crossed above MA 50")).toBeTruthy();
+
+      act(() => calls.onMove?.({ time: Date.parse("2026-12-17T14:59:00Z") / 1000 }));
+      expect(screen.queryByText(/Buy at/)).toBeNull();
+    });
+
+    it("leaves out signals for bars the chart does not show", async () => {
+      const elsewhere = { ...signals, signals: [{ ...signals.signals[0], t: "2026-12-17T16:00:00+00:00", side: "sell" }] };
+      vi.stubGlobal("fetch", route({ signals: elsewhere }));
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+
+      await screen.findByText("No MA crossover trades in this range. It needs 50 bars before its first signal.");
+      expect(calls.markers.at(-1)).toEqual([]);
+    });
+
+    it("clears the arrows when signals are turned off", async () => {
+      vi.stubGlobal("fetch", route());
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+      await screen.findByText(/1 buy and 0 sells/);
+      expect(calls.markers.at(-1)).toHaveLength(1);
+
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "" } });
+
+      await waitFor(() => expect(calls.markers.at(-1)).toEqual([]));
+      expect(screen.queryByText(/MA crossover:/)).toBeNull();
+    });
+
+    it("draws arrows in time order even when the server sends them out of order", async () => {
+      const pair = {
+        ...signals,
+        signals: [
+          { t: "2026-12-17T15:00:00+00:00", side: "sell", price: "189.5", reason: "MA 20 crossed below MA 50" },
+          { t: "2026-12-17T14:59:00+00:00", side: "buy", price: "189.2", reason: "MA 20 crossed above MA 50" },
+        ],
+      };
+      vi.stubGlobal("fetch", route({ signals: pair }));
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+      await screen.findByText(/1 buy and 1 sell/);
+      expect((calls.markers.at(-1) as { shape: string }[]).map((m) => m.shape)).toEqual(["arrowUp", "arrowDown"]);
+    });
+
+    it("explains an empty result and a failed request", async () => {
+      vi.stubGlobal("fetch", route({ signals: { ...signals, strategy: "zscore", warmup: 20, signals: [] } }));
+      const { unmount } = render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "zscore" } });
+      await screen.findByText("No Mean reversion trades in this range. It needs 20 bars before its first signal.");
+      unmount();
+
+      vi.stubGlobal("fetch", route({ signals: { detail: "Alpaca returned 429 for AAPL price history." }, status: 502 }));
+      render(<PriceChart symbol="AAPL" strategies={strategies} />);
+      await screen.findByText("189.50");
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "sma_cross" } });
+      await screen.findByText("Alpaca returned 429 for AAPL price history.");
+    });
+
+    it("hides the picker when the server lists no strategies", async () => {
+      vi.stubGlobal("fetch", respond(history));
+      render(<PriceChart symbol="AAPL" />);
+      await screen.findByText("189.50");
+      expect(screen.queryByLabelText("Signals")).toBeNull();
+    });
   });
 
   it("removes the chart when unmounted", async () => {

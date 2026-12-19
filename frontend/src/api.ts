@@ -49,6 +49,30 @@ export interface BarsResponse {
   bars: Candle[];
 }
 
+export interface StrategyInfo {
+  name: string;
+  title: string;
+  description: string;
+  params: Record<string, string>;
+}
+
+export interface TradeSignal {
+  t: string;
+  side: "buy" | "sell";
+  price: string;
+  reason: string;
+}
+
+export interface SignalsResponse {
+  symbol: string;
+  range: ChartRange;
+  timeframe: string;
+  strategy: string;
+  params: Record<string, string>;
+  warmup: number;
+  signals: TradeSignal[];
+}
+
 export type ServerMessage =
   | { type: "snapshot"; status: MarketStatus; symbols: SymbolView[] }
   | { type: "update"; symbols: SymbolView[] }
@@ -78,4 +102,26 @@ export async function fetchBars(symbol: string, range: ChartRange, signal?: Abor
     throw new Error(detail);
   }
   return res.json();
+}
+
+async function getJson<T>(url: URL, what: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const detail = typeof body?.detail === "string" ? body.detail : `The server answered ${res.status} for ${what}.`;
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function fetchStrategies(signal?: AbortSignal, base: string = serverBase()): Promise<StrategyInfo[]> {
+  const body = await getJson<{ strategies?: StrategyInfo[] }>(new URL("api/strategies", withSlash(base)), "the strategy list", signal);
+  return Array.isArray(body.strategies) ? body.strategies : [];
+}
+
+export async function fetchSignals(symbol: string, range: ChartRange, strategy: string, signal?: AbortSignal, base: string = serverBase()): Promise<SignalsResponse> {
+  const url = new URL(`api/signals/${encodeURIComponent(symbol)}`, withSlash(base));
+  url.searchParams.set("range", range);
+  url.searchParams.set("strategy", strategy);
+  return getJson<SignalsResponse>(url, `${symbol} signals`, signal);
 }

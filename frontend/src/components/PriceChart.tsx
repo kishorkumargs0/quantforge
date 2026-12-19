@@ -6,17 +6,21 @@ import {
   LineSeries,
   TickMarkType,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CHART_RANGES, fetchBars, type Candle, type ChartRange } from "../api";
+import { CHART_RANGES, fetchBars, type Candle, type ChartRange, type StrategyInfo, type TradeSignal } from "../api";
 import { mergeLive, movingAverage, onlyLastBarChanged, toChartBar, type ChartBar, type LinePoint } from "../chartData";
 import { formatPrice, formatVolume } from "../format";
+import { useSignals } from "../useStrategy";
+import { StrategyPicker } from "./StrategyPicker";
 
 const MARKET_TZ = "America/New_York";
 const COLORS = {
@@ -60,6 +64,11 @@ interface Series {
   volume: ISeriesApi<"Histogram">;
   fast: ISeriesApi<"Line">;
   slow: ISeriesApi<"Line">;
+  markers: ISeriesMarkersPluginApi<Time>;
+}
+
+interface Mark extends TradeSignal {
+  time: number;
 }
 
 interface Loaded {
@@ -82,8 +91,16 @@ function averageAt(points: LinePoint[], time: number): number | null {
 }
 
 const NO_BARS: ChartBar[] = [];
+const NO_MARKS: Mark[] = [];
+const NO_STRATEGIES: StrategyInfo[] = [];
 
-export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle | null }) {
+interface PriceChartProps {
+  symbol: string;
+  candle?: Candle | null;
+  strategies?: StrategyInfo[];
+}
+
+export function PriceChart({ symbol, candle, strategies = NO_STRATEGIES }: PriceChartProps) {
   const container = useRef<HTMLDivElement>(null);
   const series = useRef<Series | null>(null);
   const shown = useRef<ChartBar[]>([]);
@@ -95,6 +112,9 @@ export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [strategy, setStrategy] = useState<string | null>(null);
+  const chosen = strategies.find((s) => s.name === strategy) ?? null;
+  const { result: signalResult, error: signalError } = useSignals(symbol, range, chosen?.name ?? null, REFRESH_MS[range]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -119,10 +139,11 @@ export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle
     const line = { lineWidth: 1 as const, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
     const fast = chart.addSeries(LineSeries, { ...line, color: COLORS.fast });
     const slow = chart.addSeries(LineSeries, { ...line, color: COLORS.slow });
+    const markers = createSeriesMarkers(candles, []);
 
     const onMove = (param: MouseEventParams) => setHoverTime(param.time === undefined ? null : (param.time as number));
     chart.subscribeCrosshairMove(onMove);
-    series.current = { chart, candles, volume, fast, slow };
+    series.current = { chart, candles, volume, fast, slow, markers };
     return () => {
       chart.unsubscribeCrosshairMove(onMove);
       chart.remove();
@@ -200,7 +221,30 @@ export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle
     shown.current = bars;
   }, [loaded]);
 
+  const marks = useMemo(() => {
+    if (!signalResult || bars.length === 0) return NO_MARKS;
+    const times = new Set(bars.map((b) => b.time));
+    return signalResult.signals
+      .map((s) => ({ ...s, time: Math.floor(Date.parse(s.t) / 1000) }))
+      .filter((m) => times.has(m.time))
+      .sort((a, b) => a.time - b.time);
+  }, [signalResult, bars]);
+
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    s.markers.setMarkers(
+      marks.map((m) =>
+        m.side === "buy"
+          ? { time: asTime(m.time), position: "belowBar" as const, shape: "arrowUp" as const, color: COLORS.up }
+          : { time: asTime(m.time), position: "aboveBar" as const, shape: "arrowDown" as const, color: COLORS.down },
+      ),
+    );
+  }, [marks]);
+
   const focus = (hoverTime !== null && bars.find((b) => b.time === hoverTime)) || bars.at(-1);
+  const focusMark = hoverTime !== null ? marks.find((m) => m.time === hoverTime) : undefined;
+  const note = chosen && strategyNote(chosen, marks, focusMark, bars.length > 0 ? (signalResult?.warmup ?? null) : null, signalError);
   const message = error ?? (loaded === null || loaded.symbol !== symbol ? "Loading price history." : bars.length === 0 ? `No ${range} price history for ${symbol} on the IEX feed.` : null);
 
   return (
@@ -218,6 +262,7 @@ export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle
             <div className="ma-slow"><dt>MA {SLOW}</dt><dd>{formatPrice(numberOrNull(averageAt(slowLine, focus.time)))}</dd></div>
           </dl>
         )}
+        <StrategyPicker strategies={strategies} value={chosen?.name ?? null} onChange={setStrategy} />
         <div className="ranges" role="group" aria-label="Chart range">
           {CHART_RANGES.map((r) => (
             <button key={r} type="button" aria-pressed={r === range} onClick={() => setRange(r)}>
@@ -226,12 +271,27 @@ export function PriceChart({ symbol, candle }: { symbol: string; candle?: Candle
           ))}
         </div>
       </div>
+      {note && <p className={signalError ? "chart-note error" : "chart-note"}>{note}</p>}
       <div className="chart-body">
         <div className="chart" ref={container} />
         {message && <p className={error ? "chart-message error" : "chart-message"}>{message}</p>}
       </div>
     </section>
   );
+}
+
+function strategyNote(chosen: StrategyInfo, marks: Mark[], focus: Mark | undefined, warmup: number | null, error: string | null): string {
+  if (error) return error;
+  if (warmup === null) return `Running ${chosen.title}.`;
+  if (focus) return `${focus.side === "buy" ? "Buy" : "Sell"} at ${formatPrice(focus.price)}: ${focus.reason}`;
+  if (marks.length === 0) return `No ${chosen.title} trades in this range. It needs ${warmup} bars before its first signal.`;
+  const buys = marks.filter((m) => m.side === "buy").length;
+  const sells = marks.length - buys;
+  return `${chosen.title}: ${count(buys, "buy")} and ${count(sells, "sell")} in this range. Hover an arrow for the reason.`;
+}
+
+function count(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function numberOrNull(value: number | null): string | null {
