@@ -1,13 +1,16 @@
 import asyncio
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from quantforge.backtest import BacktestSettings, run_backtest
 from quantforge.strategy import StrategyError, build_strategy, defaults, describe, long_only, run_strategy
 
+from .backtests import backtest_json
 from .history import ChartRequestError
 from .signals import bar_from_json, signal_json
 from .service import MarketService
@@ -76,6 +79,39 @@ def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push
             "params": {key: str(getattr(chosen, key)) for key in defaults(strategy)},
             "warmup": chosen.warmup,
             "signals": [signal_json(signal) for signal in taken],
+        }
+
+    @app.get("/api/backtest/{symbol}")
+    async def backtest(
+        symbol: str, request: Request, range: str = "1Y", strategy: str = "sma_cross", cash: str = "10000", slippage_bps: str = "5"
+    ) -> dict:
+        reserved = ("range", "strategy", "cash", "slippage_bps")
+        overrides = {key: value for key, value in request.query_params.items() if key not in reserved}
+        try:
+            chosen = build_strategy(strategy, **overrides)
+        except StrategyError as e:
+            raise HTTPException(422, str(e)) from e
+        try:
+            amounts = Decimal(cash), Decimal(slippage_bps)
+        except InvalidOperation as e:
+            raise HTTPException(422, "cash and slippage_bps must be numbers") from e
+        try:
+            settings = BacktestSettings(cash=amounts[0], slippage_bps=amounts[1])
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        history = await bars(symbol, range)
+        series = [bar_from_json(history["symbol"], raw) for raw in history["bars"]]
+        try:
+            body = backtest_json(run_backtest(chosen, series, settings))
+        except (ArithmeticError, ValueError) as e:
+            raise HTTPException(502, f"{history['symbol']} price history could not be run through {strategy}.") from e
+        return {
+            "symbol": history["symbol"],
+            "range": history["range"],
+            "timeframe": history["timeframe"],
+            "strategy": strategy,
+            "params": {key: str(getattr(chosen, key)) for key in defaults(strategy)},
+            **body,
         }
 
     @app.websocket("/ws/market")
