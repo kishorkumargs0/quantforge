@@ -73,6 +73,43 @@ export interface SignalsResponse {
   signals: TradeSignal[];
 }
 
+export interface BacktestTrade {
+  entry_t: string;
+  entry_price: string;
+  shares: number;
+  exit_t: string | null;
+  exit_price: string | null;
+  pnl: string;
+  return_pct: string;
+  entry_reason: string;
+  exit_reason: string | null;
+  open: boolean;
+}
+
+export interface BacktestResponse {
+  symbol: string;
+  range: ChartRange;
+  timeframe: string;
+  strategy: string;
+  params: Record<string, string>;
+  settings: { cash: string; slippage_bps: string };
+  stats: {
+    start_equity: string;
+    final_equity: string;
+    total_return: string;
+    buy_hold_return: string | null;
+    max_drawdown: string;
+    trades: number;
+    wins: number;
+    win_rate: string | null;
+    avg_trade_return: string | null;
+    exposure: string;
+    costs: string;
+  };
+  equity: { t: string; v: string; hold: string }[];
+  trades: BacktestTrade[];
+}
+
 export type ServerMessage =
   | { type: "snapshot"; status: MarketStatus; symbols: SymbolView[] }
   | { type: "update"; symbols: SymbolView[] }
@@ -124,4 +161,11 @@ export async function fetchSignals(symbol: string, range: ChartRange, strategy: 
   url.searchParams.set("range", range);
   url.searchParams.set("strategy", strategy);
   return getJson<SignalsResponse>(url, `${symbol} signals`, signal);
+}
+
+export async function fetchBacktest(symbol: string, range: ChartRange, strategy: string, signal?: AbortSignal, base: string = serverBase()): Promise<BacktestResponse> {
+  const url = new URL(`api/backtest/${encodeURIComponent(symbol)}`, withSlash(base));
+  url.searchParams.set("range", range);
+  url.searchParams.set("strategy", strategy);
+  return getJson<BacktestResponse>(url, `the ${symbol} backtest`, signal);
 }

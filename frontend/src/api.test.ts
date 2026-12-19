@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchBars, fetchSignals, fetchStrategies, marketSocketUrl } from "./api";
+import { fetchBacktest, fetchBars, fetchSignals, fetchStrategies, marketSocketUrl } from "./api";
 
 describe("marketSocketUrl", () => {
   it("uses ws for http and wss for https", () => {
@@ -50,6 +50,13 @@ describe("strategy requests", () => {
   it("explains a failed signals request", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 500 })));
     await expect(fetchSignals("AAPL", "1D", "sma_cross", undefined, "http://x")).rejects.toThrow("The server answered 500 for AAPL signals.");
+  });
+
+  it("asks for a backtest with the symbol, range and strategy", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ trades: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchBacktest("AAPL", "1Y", "sma_cross", undefined, "http://localhost:5173");
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://localhost:5173/api/backtest/AAPL?range=1Y&strategy=sma_cross");
   });
 
   it("returns an empty list when the strategy list is malformed", async () => {

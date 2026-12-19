@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY, formatChange, formatPercent, formatPrice, formatSession, formatVolume, trend } from "./format";
+import { EMPTY, formatChange, formatMoney, formatPercent, formatPrice, formatRatio, formatSession, formatVolume, trend } from "./format";
 import type { MarketStatus } from "./api";
 
 const status = (overrides: Partial<MarketStatus>): MarketStatus => ({
@@ -61,5 +61,20 @@ describe("formatSession", () => {
   it("admits when market hours are unknown", () => {
     expect(formatSession(null)).toBe("Market hours unknown");
     expect(formatSession(status({ market_open: null }))).toBe("Market hours unknown");
+  });
+});
+
+describe("formatRatio and formatMoney", () => {
+  it("turns fractions into percentages", () => {
+    expect(formatRatio("0.1234")).toBe("+12.34%");
+    expect(formatRatio("-0.05")).toBe("-5.00%");
+    expect(formatRatio("0.084", false)).toBe("8.40%");
+    expect(formatRatio(null)).toBe("·");
+  });
+
+  it("formats dollars", () => {
+    expect(formatMoney("11234.5")).toBe("$11,234.50");
+    expect(formatMoney("-255")).toBe("-$255.00");
+    expect(formatMoney(null)).toBe("·");
   });
 });

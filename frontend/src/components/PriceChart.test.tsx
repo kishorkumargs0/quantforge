@@ -279,6 +279,32 @@ describe("PriceChart", () => {
       await screen.findByText("Alpaca returned 429 for AAPL price history.");
     });
 
+    it("reports the symbol, range and strategy on screen", async () => {
+      vi.stubGlobal("fetch", route());
+      const onSelectionChange = vi.fn();
+      render(<PriceChart symbol="AAPL" strategies={strategies} onSelectionChange={onSelectionChange} />);
+      await screen.findByText("189.50");
+      expect(onSelectionChange).toHaveBeenLastCalledWith({ symbol: "AAPL", range: "1D", strategy: null });
+
+      fireEvent.change(screen.getByLabelText("Signals"), { target: { value: "zscore" } });
+      fireEvent.click(screen.getByRole("button", { name: "6M" }));
+
+      expect(onSelectionChange).toHaveBeenLastCalledWith({ symbol: "AAPL", range: "6M", strategy: strategies[1] });
+    });
+
+    it("reports once per change even with an inline callback, and clears on unmount", async () => {
+      vi.stubGlobal("fetch", route());
+      const seen: unknown[] = [];
+      const { rerender, unmount } = render(<PriceChart symbol="AAPL" strategies={strategies} onSelectionChange={(s) => seen.push(s)} />);
+      await screen.findByText("189.50");
+      const live: Candle = { t: "2026-12-17T15:00:00+00:00", o: "189.2", h: "189.9", l: "189.1", c: "189.8", v: 1500 };
+      await act(async () => rerender(<PriceChart symbol="AAPL" candle={live} strategies={strategies} onSelectionChange={(s) => seen.push(s)} />));
+
+      expect(seen).toEqual([{ symbol: "AAPL", range: "1D", strategy: null }]);
+      unmount();
+      expect(seen.at(-1)).toBeNull();
+    });
+
     it("hides the picker when the server lists no strategies", async () => {
       vi.stubGlobal("fetch", respond(history));
       render(<PriceChart symbol="AAPL" />);

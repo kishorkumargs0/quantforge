@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { serverBase } from "./api";
-import { PriceChart } from "./components/PriceChart";
+import { BacktestPanel } from "./components/BacktestPanel";
+import { PriceChart, type ChartSelection } from "./components/PriceChart";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
 import { useMarketStream } from "./useMarketStream";
@@ -11,6 +12,7 @@ export function App() {
   const market = useMarketStream();
   const [chosen, setChosen] = useState<string | null>(null);
   const strategies = useStrategies(market.connection === "open");
+  const [view, setView] = useState<ChartSelection | null>(null);
   const loaded = market.order.length > 0;
   const selected = chosen && market.order.includes(chosen) ? chosen : (market.order[0] ?? null);
 
@@ -18,7 +20,10 @@ export function App() {
     <div className="app">
       <StatusBar connection={market.connection} status={market.status} />
       <main>
-        {loaded && selected && <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} strategies={strategies} />}
+        {loaded && selected && (
+          <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} strategies={strategies} onSelectionChange={setView} />
+        )}
+        {loaded && view?.strategy && view.symbol === selected && <BacktestPanel symbol={view.symbol} range={view.range} strategy={view.strategy} />}
         {loaded && (
           <Watchlist
             order={market.order}

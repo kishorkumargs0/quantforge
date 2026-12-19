@@ -258,6 +258,126 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.backtest-panel {
+  margin-bottom: 20px;
+  padding: 14px 16px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.backtest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 14px;
+}
+
+.backtest-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.backtest-head p,
+.backtest-message {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.backtest-message.error {
+  color: var(--warn);
+}
+
+.backtest-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backtest-stats dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.backtest-stats dd {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+}
+
+.backtest-equity {
+  margin: 0 0 16px;
+}
+
+.equity-chart {
+  height: 200px;
+}
+
+.backtest-equity figcaption {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legend-key::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.legend-key.strategy::before {
+  background: #6fa8dc;
+}
+
+.legend-key.hold::before {
+  background: #c9cfd4;
+}
+
+.trades {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trades caption {
+  padding: 10px 14px 4px;
+  text-align: left;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.trades th,
+.trades td {
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.trades thead th {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.trades tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.backtest-panel .table-wrap {
+  background: transparent;
+}
+
 .table-wrap {
   overflow-x: auto;
   background: var(--panel);
@@ -400,6 +520,15 @@ button:focus-visible {
 
   .chart {
     height: 280px;
+  }
+
+  .equity-chart {
+    height: 160px;
+  }
+
+  .trades th,
+  .trades td {
+    padding: 8px 10px;
   }
 
   .ranges,

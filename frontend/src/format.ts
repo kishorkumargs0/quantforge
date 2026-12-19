@@ -25,6 +25,18 @@ export function formatPercent(value: string | null): string {
   return value == null ? EMPTY : `${percent.format(Number(value))}%`;
 }
 
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+export function formatRatio(value: string | null, signed = true): string {
+  if (value == null) return EMPTY;
+  const pct = Number(value) * 100;
+  return signed ? formatPercent(String(pct)) : `${Math.abs(pct).toFixed(2)}%`;
+}
+
+export function formatMoney(value: string | null): string {
+  return value == null ? EMPTY : money.format(Number(value));
+}
+
 export function formatVolume(value: number | null): string {
   return value == null ? EMPTY : compact.format(value);
 }

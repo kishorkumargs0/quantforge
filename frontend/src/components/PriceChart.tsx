@@ -4,7 +4,6 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
-  TickMarkType,
   createChart,
   createSeriesMarkers,
   type IChartApi,
@@ -18,11 +17,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CHART_RANGES, fetchBars, type Candle, type ChartRange, type StrategyInfo, type TradeSignal } from "../api";
 import { mergeLive, movingAverage, onlyLastBarChanged, toChartBar, type ChartBar, type LinePoint } from "../chartData";
+import { tickLabel, timeLabel } from "../chartTime";
 import { formatPrice, formatVolume } from "../format";
 import { useSignals } from "../useStrategy";
 import { StrategyPicker } from "./StrategyPicker";
 
-const MARKET_TZ = "America/New_York";
 const COLORS = {
   text: "#8ba2b1",
   grid: "#1c3241",
@@ -36,27 +35,6 @@ const COLORS = {
 const FAST = 20;
 const SLOW = 50;
 const REFRESH_MS: Record<ChartRange, number> = { "1D": 60_000, "5D": 60_000, "1M": 300_000, "6M": 300_000, "1Y": 300_000 };
-
-const clock = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, hour: "numeric", minute: "2-digit" });
-const day = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, month: "short", day: "numeric" });
-const month = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, month: "short" });
-const year = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, year: "numeric" });
-const intradayLabel = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const dailyLabel = new Intl.DateTimeFormat("en-US", { timeZone: MARKET_TZ, weekday: "short", month: "short", day: "numeric", year: "numeric" });
-
-function tickLabel(time: Time, type: TickMarkType): string {
-  const at = (time as number) * 1000;
-  switch (type) {
-    case TickMarkType.Year:
-      return year.format(at);
-    case TickMarkType.Month:
-      return month.format(at);
-    case TickMarkType.DayOfMonth:
-      return day.format(at);
-    default:
-      return clock.format(at);
-  }
-}
 
 interface Series {
   chart: IChartApi;
@@ -94,13 +72,20 @@ const NO_BARS: ChartBar[] = [];
 const NO_MARKS: Mark[] = [];
 const NO_STRATEGIES: StrategyInfo[] = [];
 
+export interface ChartSelection {
+  symbol: string;
+  range: ChartRange;
+  strategy: StrategyInfo | null;
+}
+
 interface PriceChartProps {
   symbol: string;
   candle?: Candle | null;
   strategies?: StrategyInfo[];
+  onSelectionChange?: (selection: ChartSelection | null) => void;
 }
 
-export function PriceChart({ symbol, candle, strategies = NO_STRATEGIES }: PriceChartProps) {
+export function PriceChart({ symbol, candle, strategies = NO_STRATEGIES, onSelectionChange }: PriceChartProps) {
   const container = useRef<HTMLDivElement>(null);
   const series = useRef<Series | null>(null);
   const shown = useRef<ChartBar[]>([]);
@@ -115,6 +100,13 @@ export function PriceChart({ symbol, candle, strategies = NO_STRATEGIES }: Price
   const [strategy, setStrategy] = useState<string | null>(null);
   const chosen = strategies.find((s) => s.name === strategy) ?? null;
   const { result: signalResult, error: signalError } = useSignals(symbol, range, chosen?.name ?? null, REFRESH_MS[range]);
+
+  const report = useRef(onSelectionChange);
+  report.current = onSelectionChange;
+  useEffect(() => {
+    report.current?.({ symbol, range, strategy: chosen });
+  }, [symbol, range, chosen]);
+  useEffect(() => () => report.current?.(null), []);
 
   useEffect(() => {
     if (!container.current) return;
@@ -212,8 +204,7 @@ export function PriceChart({ symbol, candle, strategies = NO_STRATEGIES }: Price
       s.fast.setData(fastLine.map(linePoint));
       s.slow.setData(slowLine.map(linePoint));
     }
-    const label = loaded?.timeframe === "1Day" ? dailyLabel : intradayLabel;
-    s.chart.applyOptions({ localization: { timeFormatter: (time: Time) => label.format((time as number) * 1000) } });
+    s.chart.applyOptions({ localization: { timeFormatter: timeLabel(loaded?.timeframe) } });
     if (fitNext.current && bars.length) {
       s.chart.timeScale().fitContent();
       fitNext.current = false;
