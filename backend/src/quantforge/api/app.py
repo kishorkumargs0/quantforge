@@ -3,10 +3,13 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from quantforge.strategy import StrategyError, build_strategy, defaults, describe, long_only, run_strategy
+
 from .history import ChartRequestError
+from .signals import bar_from_json, signal_json
 from .service import MarketService
 
 
@@ -47,6 +50,33 @@ def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push
             raise HTTPException(502, "Could not reach Alpaca for price history.") from e
         except (ValueError, KeyError, TypeError, ArithmeticError) as e:
             raise HTTPException(502, f"Alpaca sent {symbol} price history that could not be read.") from e
+
+    @app.get("/api/strategies")
+    def strategies() -> dict:
+        return {"strategies": describe()}
+
+    @app.get("/api/signals/{symbol}")
+    async def signals(symbol: str, request: Request, range: str = "1D", strategy: str = "sma_cross") -> dict:
+        overrides = {key: value for key, value in request.query_params.items() if key not in ("range", "strategy")}
+        try:
+            chosen = build_strategy(strategy, **overrides)
+        except StrategyError as e:
+            raise HTTPException(422, str(e)) from e
+        history = await bars(symbol, range)
+        series = [bar_from_json(history["symbol"], raw) for raw in history["bars"]]
+        try:
+            taken = long_only(run_strategy(chosen, series))
+        except ArithmeticError as e:
+            raise HTTPException(502, f"{history['symbol']} price history could not be run through {strategy}.") from e
+        return {
+            "symbol": history["symbol"],
+            "range": history["range"],
+            "timeframe": history["timeframe"],
+            "strategy": strategy,
+            "params": {key: str(getattr(chosen, key)) for key in defaults(strategy)},
+            "warmup": chosen.warmup,
+            "signals": [signal_json(signal) for signal in taken],
+        }
 
     @app.websocket("/ws/market")
     async def market(ws: WebSocket) -> None:
