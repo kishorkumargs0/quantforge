@@ -31,3 +31,5 @@ uv run quantforge-api --feed test FAKEPACA
 Runs on http://127.0.0.1:8000. `GET /api/status` and `GET /api/watchlist` return JSON, and `/ws/market` pushes live updates.
 
 `GET /api/bars/AAPL?range=1D` returns price history for a chart. The range can be `1D`, `5D`, `1M`, `6M` or `1Y`.
+
+`GET /api/strategies` lists the strategies and their settings. `GET /api/signals/AAPL?range=6M&strategy=sma_cross` runs a strategy over that history and returns the buys and sells it would have made. Settings can be changed in the query, for example `&fast=10&slow=30`.
