@@ -114,6 +114,9 @@ class AlpacaRest:
                 return bars
             params["page_token"] = token
 
+    async def trading_get(self, path: str, params: dict | None = None):
+        return await self._get(f"{self.trading_url}{path}", params)
+
     async def clock(self) -> MarketClock:
         body = await self._get(f"{self.trading_url}/v2/clock")
         return MarketClock(
