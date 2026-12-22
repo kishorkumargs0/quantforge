@@ -34,7 +34,7 @@ export function formatRatio(value: string | null, signed = true): string {
 }
 
 export function formatMoney(value: string | null): string {
-  return value == null ? EMPTY : money.format(Number(value));
+  return value == null ? EMPTY : money.format(Number(value) || 0);
 }
 
 export function formatVolume(value: number | null): string {

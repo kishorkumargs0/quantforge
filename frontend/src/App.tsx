@@ -3,9 +3,11 @@ import { useState } from "react";
 import { serverBase } from "./api";
 import { BacktestPanel } from "./components/BacktestPanel";
 import { PriceChart, type ChartSelection } from "./components/PriceChart";
+import { RiskPanel } from "./components/RiskPanel";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
 import { useMarketStream } from "./useMarketStream";
+import { useRisk } from "./useRisk";
 import { useStrategies } from "./useStrategy";
 
 export function App() {
@@ -13,13 +15,24 @@ export function App() {
   const [chosen, setChosen] = useState<string | null>(null);
   const strategies = useStrategies(market.connection === "open");
   const [view, setView] = useState<ChartSelection | null>(null);
+  const risk = useRisk(market.connection === "open");
   const loaded = market.order.length > 0;
   const selected = chosen && market.order.includes(chosen) ? chosen : (market.order[0] ?? null);
 
   return (
     <div className="app">
-      <StatusBar connection={market.connection} status={market.status} />
+      <StatusBar connection={market.connection} status={market.status} mode={risk.status?.mode ?? null} />
       <main>
+        {loaded && (
+          <RiskPanel
+            status={risk.status}
+            error={risk.error}
+            symbol={selected}
+            onEmergencyStop={risk.setStop}
+            pending={risk.pending}
+            online={market.connection === "open"}
+          />
+        )}
         {loaded && selected && (
           <PriceChart symbol={selected} candle={market.symbols[selected]?.candle} strategies={strategies} onSelectionChange={setView} />
         )}

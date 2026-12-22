@@ -47,6 +47,30 @@ body {
   letter-spacing: -0.01em;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mode {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.mode.paper {
+  color: #6fa8dc;
+  background: rgba(111, 168, 220, 0.12);
+}
+
+.mode.live {
+  color: #fff;
+  background: #b8403e;
+}
+
 .status-items {
   display: flex;
   flex-wrap: wrap;
@@ -95,6 +119,154 @@ main {
 
 .notice code {
   color: var(--text);
+}
+
+.risk-panel {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.risk-panel.stopped {
+  border-color: var(--down);
+}
+
+.risk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.risk-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.stop-button {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  background: #b8403e;
+  border: 1px solid #b8403e;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.stop-button:hover:not(:disabled) {
+  background: #a33836;
+}
+
+.stop-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.stop-button.resume {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--muted);
+}
+
+.stop-button.resume:hover:not(:disabled) {
+  background: var(--ink);
+}
+
+.risk-alert {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  color: #fff;
+  background: rgba(232, 97, 95, 0.18);
+  border-radius: 4px;
+}
+
+.risk-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-stats dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.risk-stats dd {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+}
+
+.meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 24px;
+  margin-bottom: 12px;
+}
+
+.meter-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--ink);
+  border-radius: 3px;
+}
+
+.meter-track span {
+  display: block;
+  height: 100%;
+  background: var(--up);
+}
+
+.meter-track.near span {
+  background: var(--warn);
+}
+
+.meter-track.full span {
+  background: var(--down);
+}
+
+.meter-track.unknown {
+  background: repeating-linear-gradient(90deg, var(--ink) 0 6px, var(--line) 6px 12px);
+}
+
+.risk-message,
+.risk-limits {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.risk-message.error {
+  color: var(--warn);
+}
+
+.risk-limits {
+  margin: 0;
+}
+
+.risk-blocks {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: var(--warn);
 }
 
 .chart-panel {

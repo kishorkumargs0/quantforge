@@ -110,6 +110,38 @@ export interface BacktestResponse {
   trades: BacktestTrade[];
 }
 
+export interface RiskBlock {
+  reason: string;
+  message: string;
+}
+
+export interface RiskStatus {
+  mode: "paper" | "live";
+  emergency_stop: { active: boolean; since: string | null };
+  limits: {
+    max_order_value: string;
+    max_position_pct: string;
+    max_exposure_pct: string;
+    daily_loss_pct: string;
+    max_positions: number;
+  };
+  account: {
+    equity: string;
+    cash: string;
+    last_equity: string;
+    day_change: string;
+    day_change_pct: string;
+    exposure: string;
+    exposure_pct: string;
+    positions: number;
+    trading_blocked: boolean;
+    updated_at: string;
+  } | null;
+  account_error: string | null;
+  buy_blocks: RiskBlock[];
+  max_buy: Record<string, { shares: number; price: string; value: string } | null>;
+}
+
 export type ServerMessage =
   | { type: "snapshot"; status: MarketStatus; symbols: SymbolView[] }
   | { type: "update"; symbols: SymbolView[] }
@@ -168,4 +200,18 @@ export async function fetchBacktest(symbol: string, range: ChartRange, strategy:
   url.searchParams.set("range", range);
   url.searchParams.set("strategy", strategy);
   return getJson<BacktestResponse>(url, `the ${symbol} backtest`, signal);
+}
+
+export async function fetchRisk(signal?: AbortSignal, base: string = serverBase()): Promise<RiskStatus> {
+  return getJson<RiskStatus>(new URL("api/risk", withSlash(base)), "the risk status", signal);
+}
+
+export async function setEmergencyStop(active: boolean, base: string = serverBase()): Promise<RiskStatus> {
+  const res = await fetch(new URL("api/risk/emergency-stop", withSlash(base)), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ active }),
+  });
+  if (!res.ok) throw new Error(`The server answered ${res.status} when changing the emergency stop.`);
+  return res.json();
 }

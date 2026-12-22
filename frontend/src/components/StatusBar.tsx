@@ -22,12 +22,21 @@ function feedNote(feed: string | undefined): string | null {
   return null;
 }
 
-export function StatusBar({ connection, status }: { connection: Connection; status: MarketStatus | null }) {
+interface StatusBarProps {
+  connection: Connection;
+  status: MarketStatus | null;
+  mode?: "paper" | "live" | null;
+}
+
+export function StatusBar({ connection, status, mode = null }: StatusBarProps) {
   const [label, tone] = streamLabel(connection, status);
   const note = feedNote(status?.feed);
   return (
     <header className="status-bar">
-      <h1>QuantForge</h1>
+      <div className="brand">
+        <h1>QuantForge</h1>
+        {mode && <span className={`mode ${mode}`}>{mode === "live" ? "Live money" : "Paper trading"}</span>}
+      </div>
       <div className="status-items">
         <span className={`connection ${tone}`} role="status">
           <span className="dot" aria-hidden="true" />
