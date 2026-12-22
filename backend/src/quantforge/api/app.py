@@ -6,14 +6,20 @@ from decimal import Decimal, InvalidOperation
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from quantforge.backtest import BacktestSettings, run_backtest
 from quantforge.strategy import StrategyError, build_strategy, defaults, describe, long_only, run_strategy
 
 from .backtests import backtest_json
 from .history import ChartRequestError
+from .risk import risk_json
 from .signals import bar_from_json, signal_json
 from .service import MarketService
+
+
+class EmergencyStop(BaseModel):
+    active: bool
 
 
 async def _wait_for_close(ws: WebSocket) -> None:
@@ -26,7 +32,7 @@ async def _wait_for_close(ws: WebSocket) -> None:
 def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push_interval: float = 0.1, lifespan=None) -> FastAPI:
     app = FastAPI(title="QuantForge", lifespan=lifespan)
     if cors_origins:
-        app.add_middleware(CORSMiddleware, allow_origins=list(cors_origins), allow_methods=["GET"], allow_headers=["*"])
+        app.add_middleware(CORSMiddleware, allow_origins=list(cors_origins), allow_methods=["GET", "POST"], allow_headers=["*"])
 
     @app.get("/api/status")
     def status() -> dict:
@@ -113,6 +119,15 @@ def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push
             "params": {key: str(getattr(chosen, key)) for key in defaults(strategy)},
             **body,
         }
+
+    @app.get("/api/risk")
+    def risk() -> dict:
+        return risk_json(service)
+
+    @app.post("/api/risk/emergency-stop")
+    def emergency_stop(change: EmergencyStop) -> dict:
+        service.risk.set_emergency_stop(change.active, datetime.now(timezone.utc))
+        return risk_json(service)
 
     @app.websocket("/ws/market")
     async def market(ws: WebSocket) -> None:

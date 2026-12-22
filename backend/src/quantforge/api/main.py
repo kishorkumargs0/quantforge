@@ -10,9 +10,12 @@ from fastapi import FastAPI
 
 from quantforge.config import Settings
 from quantforge.marketdata import AlpacaRest, AlpacaStream, CandleBuilder, MarketHub, MarketState
+from quantforge.portfolio import AlpacaPortfolio
+from quantforge.risk import RiskEngine, RiskLimits
 
 from .app import create_app
 from .history import BarHistory
+from .risk import refresh_account
 from .service import MarketService
 
 log = logging.getLogger(__name__)
@@ -52,6 +55,8 @@ def build_app(settings: Settings, symbols: list[str], feed: str) -> FastAPI:
     candles = CandleBuilder()
     hub.add_listener(candles.apply)
     service = MarketService(hub, feed=feed, symbols=stream.symbols, candles=candles)
+    service.risk = RiskEngine(RiskLimits.from_settings(settings), state_file=settings.state_dir / "risk.json")
+    service.mode = settings.trading_mode
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -61,6 +66,7 @@ def build_app(settings: Settings, symbols: list[str], feed: str) -> FastAPI:
             tasks = [
                 asyncio.create_task(_supervise(hub.run(), "market stream")),
                 asyncio.create_task(_supervise(refresh_market_data(service, rest, settings.snapshot_refresh_seconds), "market data refresh")),
+                asyncio.create_task(_supervise(refresh_account(service, AlpacaPortfolio(rest), settings.account_refresh_seconds), "account refresh")),
             ]
             try:
                 yield

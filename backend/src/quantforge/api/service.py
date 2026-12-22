@@ -3,6 +3,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from quantforge.marketdata import CandleBuilder, DaySummary, MarketClock, MarketHub
+from quantforge.portfolio import AccountSnapshot
+from quantforge.risk import RiskEngine
 
 from .history import BarHistory, bar_json
 
@@ -30,6 +32,10 @@ class MarketService:
     clock: MarketClock | None = None
     candles: CandleBuilder | None = None
     history: BarHistory | None = None
+    risk: RiskEngine = field(default_factory=RiskEngine)
+    mode: str = "paper"
+    account: AccountSnapshot | None = None
+    account_error: str | None = None
 
     def symbol_view(self, symbol: str, now: datetime) -> dict:
         state = self.hub.state.symbols.get(symbol)
