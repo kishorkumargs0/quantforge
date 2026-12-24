@@ -2,11 +2,11 @@
 
 A personal trading terminal that streams live stock prices, tests trading strategies on historical data, and runs them automatically on a paper or live brokerage account with risk limits.
 
-Work in progress. The live market data stream, the watchlist, price charts, two strategies, the backtester and the risk checks are done. Paper and live order handling are next.
+Work in progress. The live market data stream, the watchlist, price charts, two strategies, the backtester, the risk checks and a robot that trades the paper account are done. A database for trade history and desktop apps for Mac and Windows are next.
 
 ## Structure
 
-- `backend/` Python service (market data, and later strategies, risk and orders)
+- `backend/` Python service (market data, strategies, backtests, risk checks, orders and the robot)
 - `frontend/` React web app
 
 ## Getting started
