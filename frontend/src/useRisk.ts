@@ -48,6 +48,7 @@ export function useRisk(online = true): RiskState {
       try {
         const next = await setEmergencyStop(active);
         if (asked === version.current) {
+          version.current += 1;
           setStatus(next);
           setError(null);
         }

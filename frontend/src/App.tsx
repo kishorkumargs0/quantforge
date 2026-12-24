@@ -4,10 +4,12 @@ import { serverBase } from "./api";
 import { BacktestPanel } from "./components/BacktestPanel";
 import { PriceChart, type ChartSelection } from "./components/PriceChart";
 import { RiskPanel } from "./components/RiskPanel";
+import { RobotPanel } from "./components/RobotPanel";
 import { StatusBar } from "./components/StatusBar";
 import { Watchlist } from "./components/Watchlist";
 import { useMarketStream } from "./useMarketStream";
 import { useRisk } from "./useRisk";
+import { useRobot } from "./useRobot";
 import { useStrategies } from "./useStrategy";
 
 export function App() {
@@ -16,6 +18,7 @@ export function App() {
   const strategies = useStrategies(market.connection === "open");
   const [view, setView] = useState<ChartSelection | null>(null);
   const risk = useRisk(market.connection === "open");
+  const robot = useRobot(market.connection === "open");
   const loaded = market.order.length > 0;
   const selected = chosen && market.order.includes(chosen) ? chosen : (market.order[0] ?? null);
 
@@ -30,6 +33,16 @@ export function App() {
             symbol={selected}
             onEmergencyStop={risk.setStop}
             pending={risk.pending}
+            online={market.connection === "open"}
+          />
+        )}
+        {loaded && (
+          <RobotPanel
+            status={robot.status}
+            error={robot.error}
+            pending={robot.pending}
+            strategies={strategies}
+            onSwitch={robot.setEnabled}
             online={market.connection === "open"}
           />
         )}

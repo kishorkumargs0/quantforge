@@ -38,6 +38,28 @@ describe("useRisk", () => {
     expect(init).toMatchObject({ method: "POST", body: '{"active":true}' });
   });
 
+  it("ignores a poll that started while the emergency stop was being sent", async () => {
+    let releasePoll: (r: Response) => void = () => {};
+    let releasePost: (r: Response) => void = () => {};
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => new Response(JSON.stringify(base)))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (releasePost = resolve)))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (releasePoll = resolve)));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+
+    const { result } = renderHook(() => useRisk(true));
+    await settle();
+    act(() => void result.current.setStop(true));
+    act(() => vi.advanceTimersByTime(15_000));
+    releasePost(new Response(JSON.stringify({ ...base, emergency_stop: { active: true, since: "2026-12-21T19:15:00+00:00" } })));
+    await settle();
+    releasePoll(new Response(JSON.stringify(base)));
+    await settle();
+    expect(result.current.status?.emergency_stop.active).toBe(true);
+  });
+
   it("never lets an older poll overwrite an emergency stop change", async () => {
     let releasePoll: (r: Response) => void = () => {};
     const fetchMock = vi

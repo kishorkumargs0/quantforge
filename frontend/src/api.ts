@@ -142,6 +142,41 @@ export interface RiskStatus {
   max_buy: Record<string, { shares: number; price: string; value: string } | null>;
 }
 
+export interface RobotOrder {
+  id: string;
+  symbol: string;
+  side: "buy" | "sell";
+  qty: number;
+  state: "sending" | "unknown" | "open" | "partially_filled" | "filled" | "canceled" | "rejected" | "failed";
+  reference_price: string;
+  filled_qty: number;
+  filled_avg_price: string | null;
+  reason: string;
+  error: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface RobotActivity {
+  at: string;
+  kind: "info" | "signal" | "order" | "skip" | "error";
+  symbol: string | null;
+  message: string;
+}
+
+export interface RobotStatus {
+  available: boolean;
+  enabled: boolean;
+  warming: boolean;
+  strategy: { name: string; title: string } | null;
+  symbols: string[];
+  market_open: boolean | null;
+  blocks: RiskBlock[];
+  orders: RobotOrder[];
+  activity: RobotActivity[];
+  unavailable_reason: string | null;
+}
+
 export type ServerMessage =
   | { type: "snapshot"; status: MarketStatus; symbols: SymbolView[] }
   | { type: "update"; symbols: SymbolView[] }
@@ -213,5 +248,28 @@ export async function setEmergencyStop(active: boolean, base: string = serverBas
     body: JSON.stringify({ active }),
   });
   if (!res.ok) throw new Error(`The server answered ${res.status} when changing the emergency stop.`);
+  return res.json();
+}
+
+const SWITCH_TIMEOUT_MS = 15_000;
+
+export async function fetchRobot(signal?: AbortSignal, base: string = serverBase()): Promise<RobotStatus> {
+  return getJson<RobotStatus>(new URL("api/robot", withSlash(base)), "the robot status", signal);
+}
+
+export async function switchRobot(enabled: boolean, strategy?: string, base: string = serverBase()): Promise<RobotStatus> {
+  const res = await fetch(new URL("api/robot", withSlash(base)), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(strategy ? { enabled, strategy } : { enabled }),
+    signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
+  }).catch((e: Error) => {
+    if (e.name === "TimeoutError") throw new Error("The server didn't answer in time. Check the robot's state before trying again.");
+    throw e;
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `The server answered ${res.status} when switching the robot.`);
+  }
   return res.json();
 }
