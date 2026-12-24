@@ -18,6 +18,10 @@ Market data comes from Alpaca's free IEX feed, which covers one exchange, not th
 
 This is a learning project, not financial advice. Live trading is off by default and hasn't been tested with real money.
 
+## Authors
+
+[Kishorkumar Ganapathy Sasikumar](https://github.com/kishorkumargs0) and [Kavya Barathy](https://github.com/kavyabarathy)
+
 ## License
 
 [MIT](LICENSE)
