@@ -117,6 +117,11 @@ class AlpacaRest:
     async def trading_get(self, path: str, params: dict | None = None):
         return await self._get(f"{self.trading_url}{path}", params)
 
+    async def trading_send(self, method: str, path: str, body: dict):
+        res = await self.client.request(method, f"{self.trading_url}{path}", json=body, headers=self._headers)
+        res.raise_for_status()
+        return json.loads(res.content, parse_float=Decimal)
+
     async def clock(self) -> MarketClock:
         body = await self._get(f"{self.trading_url}/v2/clock")
         return MarketClock(

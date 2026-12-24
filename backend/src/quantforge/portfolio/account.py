@@ -12,6 +12,11 @@ class Position:
     market_value: Decimal
     avg_entry_price: Decimal
     unrealized_pl: Decimal
+    qty_available: Decimal | None = None
+
+    @property
+    def sellable(self) -> Decimal:
+        return self.qty if self.qty_available is None else min(self.qty, self.qty_available)
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,7 @@ def parse_account(account: dict, positions: list[dict], fetched_at: datetime) ->
             market_value=_num(raw.get("market_value")),
             avg_entry_price=_num(raw.get("avg_entry_price")),
             unrealized_pl=_num(raw.get("unrealized_pl")),
+            qty_available=_num(raw["qty_available"]) if raw.get("qty_available") is not None else None,
         )
         if not all(v.is_finite() for v in (position.qty, position.market_value)):
             raise ValueError(f"Alpaca position {position.symbol} is not a number")
@@ -89,6 +95,7 @@ class AlpacaPortfolio:
         self.rest = rest
 
     async def snapshot(self, now: datetime | None = None) -> AccountSnapshot:
+        asked_at = now or datetime.now(timezone.utc)
         account = await self.rest.trading_get("/v2/account")
         positions = await self.rest.trading_get("/v2/positions")
-        return parse_account(account, positions or [], now or datetime.now(timezone.utc))
+        return parse_account(account, positions or [], asked_at)

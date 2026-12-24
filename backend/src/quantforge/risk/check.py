@@ -1,6 +1,6 @@
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from enum import StrEnum
@@ -30,6 +30,10 @@ class RejectReason(StrEnum):
     MAX_EXPOSURE = "max_exposure"
     MAX_POSITIONS = "max_positions"
     INSUFFICIENT_CASH = "insufficient_cash"
+    UNSAFE_ACCOUNT = "unsafe_account"
+    LIVE_NOT_ALLOWED = "live_not_allowed"
+    ORDERS_NOT_LOADED = "orders_not_loaded"
+    UNPRICED_ORDER = "unpriced_order"
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,19 @@ class OrderRequest:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "symbol", self.symbol.strip().upper())
+
+
+@dataclass(frozen=True)
+class Pending:
+    buy_value: dict[str, Decimal] = field(default_factory=dict)
+    sell_qty: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def total_buy(self) -> Decimal:
+        return sum(self.buy_value.values(), Decimal(0))
+
+
+NOTHING_PENDING = Pending()
 
 
 @dataclass(frozen=True)
@@ -135,7 +152,15 @@ class RiskEngine:
             )
         return found
 
-    def check(self, order: OrderRequest, account: AccountSnapshot | None, *, stale: bool, now: datetime | None = None) -> RiskDecision:
+    def check(
+        self,
+        order: OrderRequest,
+        account: AccountSnapshot | None,
+        *,
+        stale: bool,
+        now: datetime | None = None,
+        pending: Pending = NOTHING_PENDING,
+    ) -> RiskDecision:
         found = self.buy_blocks(account, now) if order.side is Side.BUY else self.blocks(account, now)
         if stale:
             found.append(Rejection(RejectReason.STALE_DATA, f"No fresh price for {order.symbol}, so its last price can't be trusted."))
@@ -147,13 +172,18 @@ class RiskEngine:
 
         held = account.held(order.symbol)
         if order.side is Side.SELL:
-            owned = held.qty if held else Decimal(0)
+            owned = (held.sellable if held else Decimal(0)) - pending.sell_qty.get(order.symbol, 0)
             if order.qty > owned:
-                found.append(Rejection(RejectReason.NOT_HELD, f"Selling {order.qty} {order.symbol} would go short; the account holds {owned}."))
+                found.append(
+                    Rejection(RejectReason.NOT_HELD, f"Selling {order.qty} {order.symbol} would go short; {max(owned, Decimal(0))} shares are free to sell.")
+                )
             return RiskDecision(order, tuple(found))
 
         value = order.qty * order.price
-        held_value = held.market_value if held else Decimal(0)
+        held_value = (held.market_value if held else Decimal(0)) + pending.buy_value.get(order.symbol, Decimal(0))
+        exposure = account.exposure + pending.total_buy
+        cash = account.cash - pending.total_buy
+        holdings = set(account.positions) | {s for s, v in pending.buy_value.items() if v > 0}
         position_cap = self.limits.max_position_pct * account.equity
         exposure_cap = self.limits.max_exposure_pct * account.equity
         if value > self.limits.max_order_value:
@@ -165,31 +195,35 @@ class RiskEngine:
                     f"{order.symbol} would be {_usd(held_value + value)}, over {_pct(self.limits.max_position_pct)} of equity ({_usd(position_cap)}).",
                 )
             )
-        if account.exposure + value > exposure_cap:
+        if exposure + value > exposure_cap:
             found.append(
                 Rejection(
                     RejectReason.MAX_EXPOSURE,
-                    f"Total invested would be {_usd(account.exposure + value)}, over {_pct(self.limits.max_exposure_pct)} of equity ({_usd(exposure_cap)}).",
+                    f"Total invested would be {_usd(exposure + value)}, over {_pct(self.limits.max_exposure_pct)} of equity ({_usd(exposure_cap)}).",
                 )
             )
-        if held is None and len(account.positions) >= self.limits.max_positions:
-            found.append(Rejection(RejectReason.MAX_POSITIONS, f"The account already holds {len(account.positions)} stocks, the most allowed."))
-        if value > account.cash:
-            found.append(Rejection(RejectReason.INSUFFICIENT_CASH, f"{_usd(value)} is more than the {_usd(account.cash)} in cash. The robot never borrows."))
+        if order.symbol not in holdings and len(holdings) >= self.limits.max_positions:
+            found.append(Rejection(RejectReason.MAX_POSITIONS, f"The account already holds or is buying {len(holdings)} stocks, the most allowed."))
+        if value > cash:
+            found.append(Rejection(RejectReason.INSUFFICIENT_CASH, f"{_usd(value)} is more than the {_usd(max(cash, Decimal(0)))} in free cash. The robot never borrows."))
         return RiskDecision(order, tuple(found))
 
-    def max_buy_shares(self, symbol: str, price: Decimal, account: AccountSnapshot | None, now: datetime | None = None) -> int:
+    def max_buy_shares(
+        self, symbol: str, price: Decimal, account: AccountSnapshot | None, now: datetime | None = None, pending: Pending = NOTHING_PENDING
+    ) -> int:
         if self.buy_blocks(account, now) or account is None or not price.is_finite() or price <= 0:
             return 0
-        held = account.held(symbol.strip().upper())
-        if held is None and len(account.positions) >= self.limits.max_positions:
+        symbol = symbol.strip().upper()
+        held = account.held(symbol)
+        holdings = set(account.positions) | {s for s, v in pending.buy_value.items() if v > 0}
+        if symbol not in holdings and len(holdings) >= self.limits.max_positions:
             return 0
-        held_value = held.market_value if held else Decimal(0)
+        held_value = (held.market_value if held else Decimal(0)) + pending.buy_value.get(symbol, Decimal(0))
         room = min(
             self.limits.max_order_value,
             self.limits.max_position_pct * account.equity - held_value,
-            self.limits.max_exposure_pct * account.equity - account.exposure,
-            account.cash,
+            self.limits.max_exposure_pct * account.equity - account.exposure - pending.total_buy,
+            account.cash - pending.total_buy,
         )
         if room <= 0:
             return 0

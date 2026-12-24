@@ -73,3 +73,15 @@ async def test_reads_the_account_and_positions_from_the_trading_api():
 
     assert seen == [("paper-api.alpaca.markets", "/v2/account", "key"), ("paper-api.alpaca.markets", "/v2/positions", "key")]
     assert set(snapshot.positions) == {"AAPL", "MSFT"} and snapshot.fetched_at == NOW
+
+
+async def test_the_snapshot_is_dated_from_before_the_first_request():
+    answered = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        answered.append(datetime.now(timezone.utc))
+        return httpx.Response(200, text=json.dumps(ACCOUNT if request.url.path == "/v2/account" else POSITIONS))
+
+    rest = AlpacaRest(httpx.AsyncClient(transport=httpx.MockTransport(handler)), "key", "secret", trading_url="https://paper-api.alpaca.markets", feed="iex")
+    snapshot = await AlpacaPortfolio(rest).snapshot()
+    assert snapshot.fetched_at <= answered[0]
