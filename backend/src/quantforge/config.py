@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     risk_max_exposure_pct: Decimal = Decimal("0.50")
     risk_daily_loss_pct: Decimal = Decimal("0.02")
     risk_max_positions: int = 5
+    robot_strategy: str = "sma_cross"
+    order_sync_seconds: float = 5.0
+    alpaca_apply_safe_config: bool = True
+    allow_live_trading: bool = False
 
     state_dir: Path = REPO_ROOT / ".quantforge"
 

@@ -6,7 +6,7 @@ from decimal import Decimal
 import httpx
 
 from quantforge.portfolio import AccountSnapshot, AlpacaPortfolio
-from quantforge.risk import ACCOUNT_MAX_AGE, RiskEngine
+from quantforge.risk import ACCOUNT_MAX_AGE, NOTHING_PENDING, RiskEngine
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ async def refresh_account(service, portfolio: AlpacaPortfolio, interval: float) 
         await asyncio.sleep(interval)
 
 
-def _last_price(service, symbol: str) -> Decimal | None:
+def last_price(service, symbol: str) -> Decimal | None:
     state = service.hub.state.symbols.get(symbol)
     if state is None:
         return None
@@ -62,11 +62,12 @@ def risk_json(service, now: datetime | None = None) -> dict:
 
     max_buy = {}
     for symbol in service.symbols:
-        price = _last_price(service, symbol)
+        price = last_price(service, symbol)
         if price is None or service.hub.state.is_stale(symbol, now):
             max_buy[symbol] = None
             continue
-        shares = engine.max_buy_shares(symbol, price, account, now)
+        pending = service.orders.pending(account) if service.orders else NOTHING_PENDING
+        shares = engine.max_buy_shares(symbol, price, account, now, pending)
         max_buy[symbol] = {"shares": shares, "price": format(price, "f"), "value": _money(shares * price)}
 
     return {

@@ -3,8 +3,10 @@ from datetime import datetime
 from decimal import Decimal
 
 from quantforge.marketdata import CandleBuilder, DaySummary, MarketClock, MarketHub
+from quantforge.orders import OrderManager
 from quantforge.portfolio import AccountSnapshot
 from quantforge.risk import RiskEngine
+from quantforge.robot import Robot
 
 from .history import BarHistory, bar_json
 
@@ -36,6 +38,9 @@ class MarketService:
     mode: str = "paper"
     account: AccountSnapshot | None = None
     account_error: str | None = None
+    orders: OrderManager | None = None
+    robot: Robot | None = None
+    robot_unavailable: str | None = "The robot starts once the server has connected to Alpaca."
 
     def symbol_view(self, symbol: str, now: datetime) -> dict:
         state = self.hub.state.symbols.get(symbol)

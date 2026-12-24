@@ -2,7 +2,7 @@ import argparse
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import uvicorn
@@ -10,12 +10,15 @@ from fastapi import FastAPI
 
 from quantforge.config import Settings
 from quantforge.marketdata import AlpacaRest, AlpacaStream, CandleBuilder, MarketHub, MarketState
+from quantforge.orders import AlpacaBroker, OrderManager
 from quantforge.portfolio import AlpacaPortfolio
 from quantforge.risk import RiskEngine, RiskLimits
+from quantforge.robot import HISTORY_DAYS, Robot
 
 from .app import create_app
 from .history import BarHistory
-from .risk import refresh_account
+from .risk import fresh_account, last_price, refresh_account
+from .robot import keep_orders_current, market_is_open
 from .service import MarketService
 
 log = logging.getLogger(__name__)
@@ -63,14 +66,38 @@ def build_app(settings: Settings, symbols: list[str], feed: str) -> FastAPI:
         async with httpx.AsyncClient(timeout=10) as client:
             rest = AlpacaRest(client, key, secret, trading_url=settings.apca_api_base_url, feed=feed)
             service.history = BarHistory(rest)
+            orders = OrderManager(AlpacaBroker(rest), service.risk, mode=service.mode, allow_live=settings.allow_live_trading)
+            service.orders = orders
+            may_change_account = settings.alpaca_apply_safe_config and (service.mode == "paper" or settings.allow_live_trading)
+            if feed == "test":
+                service.robot_unavailable = "The robot doesn't run on the test feed."
+            else:
+                robot = Robot(
+                    orders=orders,
+                    symbols=service.symbols,
+                    strategy_name=settings.robot_strategy,
+                    account=lambda: fresh_account(service.account, datetime.now(timezone.utc)),
+                    is_stale=service.hub.state.is_stale,
+                    last_price=lambda symbol: last_price(service, symbol),
+                    market_open=lambda: market_is_open(service.clock, datetime.now(timezone.utc)),
+                    history=lambda symbol, now: rest.bars(symbol, "1Min", now - timedelta(days=HISTORY_DAYS)),
+                )
+                hub.add_listener(robot.on_event)
+                service.robot = robot
+                service.robot_unavailable = None
             tasks = [
                 asyncio.create_task(_supervise(hub.run(), "market stream")),
                 asyncio.create_task(_supervise(refresh_market_data(service, rest, settings.snapshot_refresh_seconds), "market data refresh")),
                 asyncio.create_task(_supervise(refresh_account(service, AlpacaPortfolio(rest), settings.account_refresh_seconds), "account refresh")),
+                asyncio.create_task(_supervise(keep_orders_current(orders, settings.order_sync_seconds, may_change_account), "order upkeep")),
             ]
+            if service.robot is not None:
+                tasks.append(asyncio.create_task(_supervise(service.robot.run(), "robot")))
             try:
                 yield
             finally:
+                if service.robot is not None:
+                    await service.robot.close()
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)

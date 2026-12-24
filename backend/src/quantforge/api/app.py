@@ -14,12 +14,18 @@ from quantforge.strategy import StrategyError, build_strategy, defaults, describ
 from .backtests import backtest_json
 from .history import ChartRequestError
 from .risk import risk_json
+from .robot import robot_json
 from .signals import bar_from_json, signal_json
 from .service import MarketService
 
 
 class EmergencyStop(BaseModel):
     active: bool
+
+
+class RobotSwitch(BaseModel):
+    enabled: bool
+    strategy: str | None = None
 
 
 async def _wait_for_close(ws: WebSocket) -> None:
@@ -128,6 +134,23 @@ def create_app(service: MarketService, *, cors_origins: Sequence[str] = (), push
     def emergency_stop(change: EmergencyStop) -> dict:
         service.risk.set_emergency_stop(change.active, datetime.now(timezone.utc))
         return risk_json(service)
+
+    @app.get("/api/robot")
+    def robot() -> dict:
+        return robot_json(service)
+
+    @app.post("/api/robot")
+    async def switch_robot(change: RobotSwitch) -> dict:
+        if service.robot is None:
+            raise HTTPException(409, service.robot_unavailable or "The robot isn't available on this server.")
+        if change.enabled:
+            try:
+                service.robot.request_start(change.strategy)
+            except StrategyError as e:
+                raise HTTPException(422, str(e)) from e
+        else:
+            service.robot.stop("Robot turned off from the app.")
+        return robot_json(service)
 
     @app.websocket("/ws/market")
     async def market(ws: WebSocket) -> None:
